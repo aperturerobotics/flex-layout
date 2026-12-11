@@ -122,6 +122,52 @@ describe("Layout E2E", () => {
         expect(Math.abs(parseFloat(window.getComputedStyle(tabContainer).left))).toBeLessThanOrEqual(0.5);
     });
 
+    it("wheel scrolling reveals the last tab and holds at the end", async () => {
+        container.style.width = "400px";
+
+        const manyTabs: IJsonModel = {
+            global: {},
+            layout: {
+                type: "row",
+                children: [
+                    {
+                        type: "tabset",
+                        children: Array.from({ length: 12 }, (_, i) => ({ type: "tab", name: `Long tab name ${i + 1}`, component: "test", id: `tab${i + 1}` })),
+                    },
+                ],
+            },
+        };
+        const model = Model.fromJson(manyTabs);
+        model.doAction(Actions.selectTab("tab1"));
+        await render(<Layout model={model} factory={(node) => <div>Content for {node.getName()}</div>} />, { container });
+        await new Promise((resolve) => setTimeout(resolve, 100));
+
+        const tabStrip = document.querySelector(".flexlayout__tabset_tabbar_outer") as HTMLElement;
+        const tabContainer = document.querySelector(".flexlayout__tabset_tabbar_inner_tab_container") as HTMLElement;
+        const inner = document.querySelector(".flexlayout__tabset_tabbar_inner") as HTMLElement;
+        const buttons = document.querySelectorAll(".flexlayout__tab_button");
+        const lastTab = buttons[buttons.length - 1] as HTMLElement;
+        const wheel = async () => {
+            tabStrip.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 120 }));
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            return parseFloat(window.getComputedStyle(tabContainer).left);
+        };
+
+        // Momentum scrolling keeps sending wheel events past the end; once
+        // there, the offset must stay put rather than bounce between bounds.
+        const offsets: number[] = [];
+        for (let i = 0; i < 40; i++) {
+            offsets.push(await wheel());
+        }
+        const settled = offsets.slice(-20);
+        expect(new Set(settled).size).toBe(1);
+
+        const lastRect = lastTab.getBoundingClientRect();
+        const innerRect = inner.getBoundingClientRect();
+        expect(lastRect.right).toBeLessThanOrEqual(innerRect.right + 0.5);
+        expect(lastRect.left).toBeGreaterThanOrEqual(innerRect.left - 0.5);
+    });
+
     it("calls onDragStateChange when drag starts and ends", async () => {
         const model = Model.fromJson(jsonModel);
         const dragStates: boolean[] = [];

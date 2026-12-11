@@ -84,9 +84,17 @@ export const useTabOverflow = (node: TabSetNode | BorderNode, orientation: Orien
         return { endPos, lastChild, nodeRect, tabMargin };
     };
 
+    // clampPosition bounds the strip offset so the last tab can end at endPos
+    // and no further. Tab rects are measured after each render, so they
+    // already include the current offset; subtracting it gives the unshifted
+    // edge, which keeps the bound fixed while the strip scrolls. The rects
+    // are whole pixels, so the offset stays whole too, or the measured edge
+    // drifts from it by a fraction on every render. A rect can read up to
+    // half a pixel short, so the offset rounds away from zero: the last tab
+    // then ends at or inside endPos, never past it.
     const clampPosition = (nextPosition: number, endPos: number, lastChild: TabNode, tabMargin: number) => {
-        const minPosition = Math.min(0, endPos - (getFar(lastChild.getTabRect()) + tabMargin));
-        return Math.min(0, Math.max(minPosition, nextPosition));
+        const minPosition = Math.min(0, endPos - (getFar(lastChild.getTabRect()) - position + tabMargin));
+        return Math.floor(Math.min(0, Math.max(minPosition, nextPosition)));
     };
 
     const getHiddenTabs = (nodeRect: Rect, endPos: number, nextPosition: number) => {
